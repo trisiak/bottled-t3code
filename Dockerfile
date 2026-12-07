@@ -44,8 +44,9 @@ RUN usermod --login t3 --home /home/t3 --move-home node \
 # T3 Code itself is not in the image: start.sh installs the newest stable release onto the persistent volume at
 # every boot.
 
-# Provider CLIs the image starts with. start.sh puts a persistent npm prefix ahead of this one on PATH, so a newer
-# version installed from T3 Code's provider settings wins and survives rebuilds.
+# Provider CLIs a new data volume starts with. On first boot start.sh copies them into the persistent, user-owned
+# ~/.npm-global, where T3 Code's provider settings update them; after that, bumping these versions changes nothing
+# for an existing volume.
 ARG CLAUDE_CODE_VERSION=2.1.322
 ARG CODEX_VERSION=0.167.2
 RUN npm install -g --prefix /opt/npm-global \
@@ -53,10 +54,10 @@ RUN npm install -g --prefix /opt/npm-global \
         "@openai/codex@${CODEX_VERSION}" \
  && npm cache clean --force
 
-COPY start.sh nginx.conf pair_helper.py /opt/bottled-t3code/
+COPY start.sh seed-npm-globals nginx.conf pair_helper.py /opt/bottled-t3code/
 COPY bottle-restart /usr/local/bin/
 COPY deployment/check-runtime.py /opt/bottled-t3code/
-RUN chmod 0755 /opt/bottled-t3code/start.sh /usr/local/bin/bottle-restart
+RUN chmod 0755 /opt/bottled-t3code/start.sh /opt/bottled-t3code/seed-npm-globals /usr/local/bin/bottle-restart
 
 EXPOSE 8080
 

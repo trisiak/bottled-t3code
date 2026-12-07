@@ -1,0 +1,49 @@
+#!/bin/bash
+# Usage: seed-npm-globals SOURCE_PREFIX DEST_PREFIX
+#
+# Copies each global npm package that SOURCE_PREFIX exposes a command for into DEST_PREFIX, unless DEST_PREFIX already
+# has that package, and links its commands into DEST_PREFIX/bin.
+#
+# start.sh runs this as the app user to move the provider CLIs baked into the image (root-owned /opt/npm-global) into
+# the persistent, user-owned ~/.npm-global. T3 Code updates an npm-installed CLI in the prefix its binary lives in, so
+# only a copy there can be updated from its provider settings. A package already present is never touched: from the
+# first boot on, its version is whatever T3 Code (or the owner) last installed.
+
+set -euo pipefail
+
+SRC="${1:?usage: seed-npm-globals SOURCE_PREFIX DEST_PREFIX}"
+DEST="${2:?usage: seed-npm-globals SOURCE_PREFIX DEST_PREFIX}"
+STAGING="$DEST/.seed-staging"
+
+# Copies interrupted by an earlier boot. They were never moved into place, so nothing refers to them.
+rm -rf "$STAGING"
+mkdir -p "$DEST/bin" "$DEST/lib/node_modules"
+
+for link in "$SRC"/bin/*; do
+    [ -L "$link" ] || continue
+    name="$(basename "$link")"
+    target="$(readlink "$link")"
+    # npm writes ../lib/node_modules/<package>/<path>, with <package> either `name` or `@scope/name`.
+    # No other `..`, so the package and the command stay inside the prefix.
+    if ! [[ "$target" =~ ^\.\./lib/node_modules/((@[^/]+/)?[^/@][^/]*)/ ]] || [[ "/${target#../}/" == */../* ]]; then
+        echo "seed-npm-globals: skipping $name: unexpected link target $target" >&2
+        continue
+    fi
+    package="${BASH_REMATCH[1]}"
+    installed="$DEST/lib/node_modules/$package"
+
+    if [ ! -e "$installed" ] && [ ! -L "$installed" ]; then
+        echo "seed-npm-globals: copying $package into $DEST"
+        # Copied beside the destination and renamed into place, so an interrupted copy never looks installed.
+        mkdir -p "$STAGING" "$(dirname "$installed")"
+        cp -a "$SRC/lib/node_modules/$package" "$STAGING/package"
+        mv -T "$STAGING/package" "$installed"
+    fi
+
+    # Only when the installed copy still provides the command: a later version may have dropped or moved it.
+    if [ ! -e "$DEST/bin/$name" ] && [ ! -L "$DEST/bin/$name" ] && [ -e "$DEST/bin/$target" ]; then
+        ln -s "$target" "$DEST/bin/$name"
+    fi
+done
+
+rm -rf "$STAGING"
