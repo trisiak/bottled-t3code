@@ -26,7 +26,7 @@ browser -> router (owner-only) -> nginx :8080 -> t3 serve        127.0.0.1:3773
 - `~/.t3`: T3 Code's threads, settings and paired devices
 - `~/.claude`, `~/.codex`, `~/.config/gh`, `~/.gitconfig`, `~/.ssh`: logins
 - `~/projects`: your checkouts. T3 Code starts here.
-- `~/.npm-global`: anything installed with `npm install -g`, including provider CLI updates made from T3 Code's settings. It comes before the image's copies on `PATH`.
+- `~/.npm-global`: anything installed with `npm install -g`, including Claude Code and Codex. The first boot copies the versions baked into the image here; from then on T3 Code's provider settings update them in place, and a rebuild keeps whatever version they are at.
 - `~/.local/bin`, `~/.local/share/uv`, `~/.cache/uv`: user tools, uv-managed Python versions and downloads
 
 Restarting and rebuilding are different. A restart (from the dashboard, or `bottle-restart`) keeps the container's own filesystem, so apt packages installed at boot stay installed. A rebuild (redeploy) starts from a fresh image. It keeps only the data volume above, so the package list is installed again on the first boot after it.

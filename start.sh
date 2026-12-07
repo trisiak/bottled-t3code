@@ -25,8 +25,8 @@ chown "$APP_USER:$APP_USER" "$PERSIST" "$PERSIST_HOME" "$PROJECTS" "$NPM_PREFIX"
 
 # gosu resets HOME to the passwd entry, so the environment is passed explicitly.
 #
-# PATH order: tools the owner installed (persistent npm prefix, ~/.local/bin) shadow the provider CLIs baked into
-# the image, which lets an update from T3 Code's provider settings take effect and survive a rebuild.
+# PATH order: tools the owner installed (persistent npm prefix, ~/.local/bin) come first. The image's
+# /opt/npm-global is a fallback only, for a boot on which seeding the provider CLIs into the persistent prefix failed.
 #
 # T3CODE_SERVER_BROWSER_SANDBOX=0: Chrome's sandbox has to create user namespaces, which a rootless container does
 # not reliably allow. The container is the isolation boundary here.
@@ -143,6 +143,14 @@ if [ "${#APT_PACKAGES[@]}" -gt 0 ]; then
             echo "apt package install FAILED; T3 Code started without them" >>"$APT_LOG"
         fi
     fi
+fi
+
+# T3 Code updates an npm-installed provider CLI inside the prefix its binary lives in, and the image's /opt/npm-global
+# belongs to root. Copying the baked-in CLIs into the persistent prefix the first time puts them where T3 Code's
+# provider settings can update them, and where those updates survive rebuilds. Packages already there are left alone.
+echo "[start.sh] seeding provider CLIs into $NPM_PREFIX"
+if ! as_app_user "$APP_DIR/seed-npm-globals" /opt/npm-global "$NPM_PREFIX"; then
+    echo "[start.sh] WARNING: seeding provider CLIs failed; the image's copies stay in use and cannot be updated" >&2
 fi
 
 # T3 Code is installed here rather than in the image, so restarting the app moves it to the newest stable release.
